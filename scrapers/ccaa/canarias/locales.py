@@ -23,6 +23,18 @@ class CanariasLocalesScraper(BaseScraper):
         2025: "https://www.gobiernodecanarias.org/boc/2024/238/3948.html",
     }
 
+    # Órdenes posteriores que MODIFICAN el anexo de la Orden original.
+    # Cada una reemplaza por completo los festivos de los municipios que cita.
+    # Se aplican en orden. También se leen de la clave "modificaciones" del cache.
+    KNOWN_MODIFICACIONES = {
+        2027: [
+            # Orden de 11.11.2026 (BOC n.º 234, 20.11.2026): Arona, Arico,
+            # Tacoronte y San Cristóbal de La Laguna pasan el Martes de
+            # Carnaval del 9 al 23 de febrero.
+            "https://www.gobiernodecanarias.org/boc/2026/234/4068.html",
+        ],
+    }
+
     def __init__(self, year: int, municipio: str = None):
         super().__init__(year=year, ccaa='canarias', tipo='locales')
         self._load_cache()
@@ -143,6 +155,58 @@ class CanariasLocalesScraper(BaseScraper):
             f"   Solución: Añade manualmente la URL en KNOWN_URLS o cache."
         )
     
+    def _get_modificaciones(self) -> List[str]:
+        """URLs de órdenes de modificación para el año (código + cache, sin duplicados)."""
+        urls = list(self.KNOWN_MODIFICACIONES.get(self.year, []))
+        for url in self.cache.get('modificaciones', {}).get(str(self.year), []):
+            if url not in urls:
+                urls.append(url)
+        return urls
+
+    def scrape(self) -> List[Dict]:
+        """
+        Scraping de la Orden original + aplicación de órdenes de modificación.
+        Los festivos de un municipio citado en una modificación se sustituyen
+        íntegramente por los de esa modificación.
+        """
+        festivos = super().scrape()
+        modificaciones = self._get_modificaciones()
+        if not festivos or not modificaciones:
+            return festivos
+
+        aplicadas = []
+        for url in modificaciones:
+            print(f"🔁 Aplicando orden de modificación: {url}")
+            content = self.fetch_content(url)
+            if not content:
+                print(f"   ⚠️  No se pudo descargar; se mantiene la Orden original")
+                continue
+
+            nuevos = [f for f in self.parse_festivos(content) if self.validate_festivo(f)]
+            if not nuevos:
+                # Con filtro de municipio es normal: la modificación no le afecta
+                if self.municipio is None:
+                    print(f"   ⚠️  La modificación no contiene festivos reconocibles")
+                continue
+
+            for f in nuevos:
+                f['fuente_modificacion'] = url
+            afectados = {self._normalizar_municipio(f['municipio']) for f in nuevos}
+            festivos = [
+                f for f in festivos
+                if self._normalizar_municipio(f['municipio']) not in afectados
+            ] + nuevos
+            aplicadas.append(url)
+            print(f"   ✅ {len(afectados)} municipio(s) actualizados: "
+                  f"{', '.join(sorted({f['municipio'] for f in nuevos}))}")
+
+        festivos.sort(key=lambda f: (f['municipio'], f['fecha']))
+        self.festivos = festivos
+        self.metadata['num_festivos'] = len(festivos)
+        if aplicadas:
+            self.metadata['modificaciones'] = aplicadas
+        return festivos
+
     def parse_festivos(self, content: str) -> List[Dict]:
         """
         Parsea la Orden del BOC y extrae festivos locales por municipio.

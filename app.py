@@ -138,7 +138,7 @@ def main():
             "Año",
             min_value=2025,
             max_value=2040,
-            value=datetime.now().year,  # Año actual dinámico
+            value=2027,  # Año por defecto
             step=1
         )
         
