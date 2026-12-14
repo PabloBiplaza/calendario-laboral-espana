@@ -105,6 +105,10 @@ def _festivos_sesion(session_data):
 # ---------------------------------------------------------------------------
 # Contexto global de plantillas
 # ---------------------------------------------------------------------------
+# Año seleccionado por defecto en el formulario de la landing
+DEFAULT_YEAR = 2027
+
+
 @app.context_processor
 def inject_current_year():
     """Expone el año en curso a todas las plantillas (título, footer, etc.)."""
@@ -124,9 +128,12 @@ def landing():
     ]
     ccaas.sort(key=lambda x: x['nombre'])
     current_year = datetime.now().year
-    # Años seleccionables: posterior, en curso (por defecto) y anterior
+    # Años seleccionables: posterior, en curso y anterior
     years = [current_year + 1, current_year, current_year - 1]
-    return render_template('landing.html', ccaas=ccaas, years=years)
+    if DEFAULT_YEAR not in years:
+        years = sorted(set(years) | {DEFAULT_YEAR}, reverse=True)
+    return render_template('landing.html', ccaas=ccaas, years=years,
+                           default_year=DEFAULT_YEAR)
 
 
 def _write_session(session_file, session_id, municipio, ccaa, year,
@@ -182,9 +189,9 @@ def generar():
     municipio = request.form.get('municipio', '').strip()
     ccaa = request.form.get('ccaa', '').strip()
     try:
-        year = int(request.form.get('year', datetime.now().year))
+        year = int(request.form.get('year', DEFAULT_YEAR))
     except (TypeError, ValueError):
-        year = datetime.now().year
+        year = DEFAULT_YEAR
 
     if not municipio or not ccaa:
         return "Error: Faltan datos del formulario", 400
