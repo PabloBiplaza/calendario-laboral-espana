@@ -32,6 +32,9 @@ class CanariasLocalesScraper(BaseScraper):
             # Tacoronte y San Cristóbal de La Laguna pasan el Martes de
             # Carnaval del 9 al 23 de febrero.
             "https://www.gobiernodecanarias.org/boc/2026/234/4068.html",
+            # Orden de 2.12.2026 (BOC n.º 249, 14.12.2026): La Guancha
+            # sustituye el 16 de agosto por el 9 de febrero (Martes de Carnaval).
+            "https://www.gobiernodecanarias.org/boc/2026/249/4358.html",
         ],
     }
 
