@@ -38,6 +38,9 @@ class CanariasLocalesScraper(BaseScraper):
             # Orden de 2.12.2026 (BOC n.º 249, 14.12.2026): La Guancha
             # sustituye el 16 de agosto por el 9 de febrero (Martes de Carnaval).
             "https://www.gobiernodecanarias.org/boc/2026/249/4358.html",
+            # Orden de 14.12.2026 (BOC n.º 258, 24.12.2026): Firgas pasa
+            # San Roque del 16 al 17 de agosto.
+            "https://www.gobiernodecanarias.org/boc/2026/258/4559.html",
         ],
     }
 
