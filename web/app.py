@@ -26,6 +26,7 @@ from flask import (
 )
 
 from web.utils.calendar_generator import CalendarGenerator
+from web.admin import admin_bp
 from web.analytics import log_generation, log_download, get_stats
 from web.festivos_manuales import (
     TIPOS, FestivoInvalido, crear_festivo_manual, eliminar_festivo_manual,
@@ -42,6 +43,8 @@ app.secret_key = os.environ.get(
     'SECRET_KEY', 'dev-secret-key-super-importante-cambiar-en-produccion'
 )
 app.config['UMAMI_WEBSITE_ID'] = os.environ.get('UMAMI_WEBSITE_ID', '')
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+app.config['SESSION_COOKIE_SECURE'] = bool(os.environ.get('RAILWAY_ENVIRONMENT_NAME'))
 
 # ---------------------------------------------------------------------------
 # CCAA dinámicas desde el registry (17 CCAA)
@@ -53,6 +56,9 @@ CCAA_NOMBRES = {}
 for _code in CCAA_SOPORTADAS:
     _info = _registry.get_ccaa_info(_code)
     CCAA_NOMBRES[_code] = _info.get('name', _code.title()) if _info else _code.title()
+
+app.config['CCAA_NOMBRES'] = CCAA_NOMBRES
+app.register_blueprint(admin_bp)
 
 # ---------------------------------------------------------------------------
 # Sesiones temporales

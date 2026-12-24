@@ -1,0 +1,127 @@
+{% extends 'admin_base.html' %}
+{% block titulo %}Descargas de calendarios{% endblock %}
+{% block estilos %}
+main { max-width: 1160px; margin: 0 auto; padding: 1.5rem 1rem 3rem; display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 1fr); }
+.cabecera, .acciones, .periodos { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.cabecera { justify-content: space-between; }
+.filtros { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); align-items: end; }
+.periodos { margin-bottom: 1rem; font-size: .9rem; }
+.periodos a { padding: .3rem .8rem; border: 1px solid #c5cad3; border-radius: 99px; text-decoration: none; color: inherit; }
+.periodos a[aria-current] { background: var(--tinta); border-color: var(--tinta); color: #fff; }
+.cifras { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.cifras strong { display: block; font-size: 2.1rem; line-height: 1.2; }
+.nota { color: var(--suave); font-size: .9rem; margin: 0; }
+.dos { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.lista { max-height: 460px; overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: .95rem; }
+th { text-align: left; font-size: .8rem; color: var(--suave); position: sticky; top: 0; background: #fff; }
+th, td { padding: .45rem .5rem; border-bottom: 1px solid var(--linea); vertical-align: top; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.barra { height: 6px; margin-top: .3rem; background: var(--barra); border-radius: 0 4px 4px 0; }
+.sub { color: var(--suave); font-size: .85rem; }
+.grafico { display: flex; align-items: flex-end; gap: 2px; height: 180px; border-bottom: 1px solid #c5cad3; margin-top: 2.2rem; }
+.col { flex: 1; height: 100%; display: flex; justify-content: center; align-items: flex-end; position: relative; }
+.col i { display: block; width: 100%; max-width: 48px; background: var(--barra); border-radius: 4px 4px 0 0; }
+.col:hover, .col:focus { background: #f3f4f6; outline-offset: 0; }
+.col span { display: none; position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--tinta); color: #fff; font-size: .8rem; padding: .2rem .5rem; border-radius: 6px; z-index: 1; }
+.col:first-child span { left: 0; transform: none; }
+.col:last-child:not(:first-child) span { left: auto; right: 0; transform: none; }
+.col:hover span, .col:focus span { display: block; }
+.eje { display: flex; justify-content: space-between; }
+{% endblock %}
+
+{% macro tabla(titulo, columna, filas, tipo) %}
+<section class="tarjeta">
+    <h2>{{ titulo }}</h2>
+    {% set maximo = filas | map(attribute='descargas') | max | default(0) %}
+    <div class="lista" tabindex="0" role="region" aria-label="{{ titulo }}">
+    <table>
+        <thead><tr><th>{{ columna }}</th><th class="num">Descargas</th><th class="num">Generados</th></tr></thead>
+        <tbody>
+        {% for f in filas %}
+        <tr>
+            <td>
+                {% if tipo == 'ccaa' %}{{ nombres.get(f.ccaa, f.ccaa) }}
+                {% elif tipo == 'municipio' %}{{ f.municipio }} <span class="sub">{{ nombres.get(f.ccaa, f.ccaa) }}</span>
+                {% else %}{{ f.year }}{% endif %}
+                {% if f.descargas %}<div class="barra" style="width: {{ (100 * f.descargas / maximo) | round(1) }}%"></div>{% endif %}
+            </td>
+            <td class="num">{{ f.descargas }}</td>
+            <td class="num">{{ f.generados }}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+    </div>
+</section>
+{% endmacro %}
+
+{% block cuerpo %}
+<main>
+    <div class="cabecera">
+        <h1>Descargas de calendarios</h1>
+        <div class="acciones">
+            <a class="boton secundario" href="{{ url_csv }}">Exportar a Excel (CSV)</a>
+            <form method="post" action="{{ url_for('admin.salir') }}"><button class="boton secundario">Salir</button></form>
+        </div>
+    </div>
+
+    <section class="tarjeta" aria-label="Filtros">
+        <nav class="periodos" aria-label="Periodo">
+            {% for p in periodos %}<a href="{{ p.url }}"{% if p.activo %} aria-current="true"{% endif %}>{{ p.texto }}</a>{% endfor %}
+        </nav>
+        <form class="filtros" method="get">
+            <label>Desde <input type="date" name="desde" value="{{ filtros.desde or '' }}"></label>
+            <label>Hasta <input type="date" name="hasta" value="{{ filtros.hasta or '' }}"></label>
+            <label>Comunidad
+                <select name="ccaa"><option value="">Todas</option>
+                {% for codigo, nombre in ccaas %}<option value="{{ codigo }}"{% if codigo == filtros.ccaa %} selected{% endif %}>{{ nombre }}</option>{% endfor %}
+                </select></label>
+            <label>Municipio
+                <select name="municipio"><option value="">Todos</option>
+                {% for m in municipios %}<option{% if m == filtros.municipio %} selected{% endif %}>{{ m }}</option>{% endfor %}
+                </select></label>
+            <label>Año del calendario
+                <select name="year"><option value="">Todos</option>
+                {% for y in years %}<option{% if y == filtros.year %} selected{% endif %}>{{ y }}</option>{% endfor %}
+                </select></label>
+            <button class="boton">Aplicar</button>
+        </form>
+    </section>
+
+    <section class="cifras" aria-label="Totales">
+        <div class="tarjeta"><span>Descargas</span><strong>{{ informe.total_descargas }}</strong>
+            <span class="sub">{% for formato, n in informe.por_formato %}{{ formato | upper }}: {{ n }}{% if not loop.last %} · {% endif %}{% endfor %}</span></div>
+        <div class="tarjeta"><span>Calendarios descargados</span><strong>{{ informe.calendarios_descargados }}</strong>
+            <span class="sub">Cada uno cuenta una vez, aunque se baje en varios formatos</span></div>
+        <div class="tarjeta"><span>Calendarios generados</span><strong>{{ informe.total_generados }}</strong>
+            <span class="sub">Se hayan descargado o no</span></div>
+    </section>
+
+    {% if informe.sin_identificar %}
+    <p class="nota">Hay {{ informe.sin_identificar }} descargas más en estas fechas de las que no se registró el municipio. No están incluidas en las cifras.</p>
+    {% endif %}
+
+    {% if informe.detalle %}
+    {% set puntos = informe.evolucion.puntos %}
+    {% if puntos %}
+    {% set tope = puntos | map(attribute='total') | max %}
+    <section class="tarjeta">
+        <h2>Descargas por {{ informe.evolucion.unidad }}</h2>
+        <div class="grafico">
+            {% for p in puntos %}<div class="col" tabindex="0" role="img" aria-label="{{ p.etiqueta }}: {{ p.total }} descargas"><i style="height: {{ (100 * p.total / tope) | round(1) }}%"></i><span>{{ p.etiqueta }}: {{ p.total }}</span></div>{% endfor %}
+        </div>
+        <div class="eje sub"><span>{{ puntos[0].etiqueta }}</span><span>Máximo: {{ tope }}</span>{% if puntos | length > 1 %}<span>{{ puntos[-1].etiqueta }}</span>{% endif %}</div>
+    </section>
+    {% endif %}
+    <div class="dos">
+        {{ tabla('Por comunidad', 'Comunidad', informe.por_ccaa, 'ccaa') }}
+        {{ tabla('Por municipio', 'Municipio', informe.por_municipio, 'municipio') }}
+        {{ tabla('Por año del calendario', 'Año', informe.por_year, 'year') }}
+    </div>
+    {% else %}
+    <p class="tarjeta nota">No hay calendarios con estos filtros. Prueba con un periodo más amplio.</p>
+    {% endif %}
+    <p class="nota">Las fechas son en hora de Canarias.</p>
+</main>
+{% endblock %}

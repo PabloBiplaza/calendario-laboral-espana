@@ -16,7 +16,10 @@ import os
 import sqlite3
 import hashlib
 import threading
+from collections import Counter
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +108,7 @@ def _init_db():
             CREATE INDEX IF NOT EXISTS idx_gen_ccaa ON generations(ccaa);
             CREATE INDEX IF NOT EXISTS idx_dl_timestamp ON downloads(timestamp);
             CREATE INDEX IF NOT EXISTS idx_dl_format ON downloads(format);
+            CREATE INDEX IF NOT EXISTS idx_gen_session ON generations(session_id);
         """)
         conn.commit()
     finally:
@@ -279,3 +283,151 @@ def get_stats() -> dict:
 
     finally:
         conn.close()
+
+
+# ---------------------------------------------------------------------------
+# API pública: informe con filtros (panel /admin)
+# ---------------------------------------------------------------------------
+
+# Los timestamps se guardan en UTC; el panel trabaja en días de Canarias
+ZONA_PANEL = ZoneInfo('Atlantic/Canary')
+
+# Hasta este número de días la evolución se muestra por día; si no, por mes
+MAX_DIAS_DETALLE = 62
+
+
+def _a_utc(dia: date) -> str:
+    """Medianoche local del día indicado, en el formato UTC de la base."""
+    local = datetime.combine(dia, time.min, tzinfo=ZONA_PANEL)
+    return local.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+
+
+def _dia_local(timestamp: str) -> date:
+    """Día local de un timestamp UTC de la base."""
+    utc = datetime.strptime(timestamp, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+    return utc.astimezone(ZONA_PANEL).date()
+
+
+def _where(alias: str, desde, hasta, ccaa, municipio, year) -> tuple:
+    """Cláusula WHERE parametrizada. `alias` es la tabla que aporta la fecha."""
+    condiciones, params = ['1 = 1'], []
+    if desde:
+        condiciones.append(f'{alias}.timestamp >= ?')
+        params.append(_a_utc(desde))
+    if hasta:
+        condiciones.append(f'{alias}.timestamp < ?')
+        params.append(_a_utc(hasta + timedelta(days=1)))
+    for columna, valor in (('ccaa', ccaa), ('municipio', municipio), ('year', year)):
+        if valor:
+            condiciones.append(f'g.{columna} = ?')
+            params.append(valor)
+    return ' AND '.join(condiciones), params
+
+
+def _evolucion(dias: Counter, desde, hasta) -> dict:
+    """Serie temporal continua (con ceros), por día o por mes."""
+    if not dias:
+        return {'unidad': 'día', 'puntos': []}
+    inicio = desde or min(dias)
+    fin = hasta or max(dias)
+
+    if (fin - inicio).days < MAX_DIAS_DETALLE:
+        puntos = []
+        for n in range((fin - inicio).days + 1):
+            dia = inicio + timedelta(days=n)
+            puntos.append({'etiqueta': dia.strftime('%d/%m/%Y'), 'total': dias[dia]})
+        return {'unidad': 'día', 'puntos': puntos}
+
+    # Por mes: se recorta a los meses con datos para no dibujar años vacíos
+    inicio, fin = min(dias), max(dias)
+    meses = Counter()
+    for dia, total in dias.items():
+        meses[(dia.year, dia.month)] += total
+    puntos = []
+    anio, mes = inicio.year, inicio.month
+    while (anio, mes) <= (fin.year, fin.month):
+        puntos.append({'etiqueta': f'{mes:02d}/{anio}', 'total': meses[(anio, mes)]})
+        anio, mes = (anio + 1, 1) if mes == 12 else (anio, mes + 1)
+    return {'unidad': 'mes', 'puntos': puntos}
+
+
+def get_opciones() -> dict:
+    """Valores presentes en el registro, para los desplegables del panel."""
+    conn = _get_connection()
+    try:
+        return {
+            'municipios': [dict(r) for r in conn.execute(
+                "SELECT DISTINCT ccaa, municipio FROM generations ORDER BY municipio"
+            )],
+            'years': [r[0] for r in conn.execute(
+                "SELECT DISTINCT year FROM generations ORDER BY year DESC"
+            )],
+        }
+    finally:
+        conn.close()
+
+
+def get_informe(desde: date = None, hasta: date = None, ccaa: str = None,
+                municipio: str = None, year: int = None) -> dict:
+    """
+    Descargas y calendarios generados, con filtros opcionales.
+
+    `desde` y `hasta` son días de Canarias, ambos incluidos, y se aplican a la
+    fecha de la descarga (o de la generación). `year` es el año del calendario.
+    No devuelve ningún dato de quién generó o descargó.
+    """
+    filtros = (desde, hasta, ccaa, municipio, year)
+    conn = _get_connection()
+    try:
+        where, params = _where('d', *filtros)
+        descargas = conn.execute(
+            f"""SELECT d.timestamp, d.format, d.session_id,
+                       g.ccaa, g.municipio, g.year
+                FROM downloads d
+                JOIN generations g ON g.session_id = d.session_id
+                WHERE {where}""", params
+        ).fetchall()
+
+        where, params = _where('g', *filtros)
+        generados = conn.execute(
+            f"SELECT g.ccaa, g.municipio, g.year FROM generations g WHERE {where}",
+            params
+        ).fetchall()
+
+        # Descargas sin generación registrada: no se sabe de qué municipio son
+        where, params = _where('d', desde, hasta, None, None, None)
+        sin_identificar = conn.execute(
+            f"""SELECT COUNT(*) FROM downloads d
+                WHERE {where} AND NOT EXISTS (
+                    SELECT 1 FROM generations g WHERE g.session_id = d.session_id
+                )""", params
+        ).fetchone()[0]
+    finally:
+        conn.close()
+
+    def agrupar(*columnas):
+        n_desc = Counter(tuple(r[c] for c in columnas) for r in descargas)
+        n_gen = Counter(tuple(r[c] for c in columnas) for r in generados)
+        filas = [
+            {**dict(zip(columnas, clave)),
+             'descargas': n_desc[clave], 'generados': n_gen[clave]}
+            for clave in n_desc.keys() | n_gen.keys()
+        ]
+        filas.sort(key=lambda f: (-f['descargas'], -f['generados'],
+                                  *(str(f[c]) for c in columnas)))
+        return filas
+
+    return {
+        'total_descargas': len(descargas),
+        'calendarios_descargados': len({r['session_id'] for r in descargas}),
+        'total_generados': len(generados),
+        'sin_identificar': sin_identificar,
+        'por_formato': Counter(r['format'] for r in descargas).most_common(),
+        'por_ccaa': agrupar('ccaa'),
+        'por_municipio': agrupar('ccaa', 'municipio'),
+        'por_year': sorted(agrupar('year'), key=lambda f: -f['year']),
+        'detalle': agrupar('ccaa', 'municipio', 'year'),
+        'evolucion': _evolucion(
+            Counter(_dia_local(r['timestamp']) for r in descargas), desde, hasta
+        ),
+    }

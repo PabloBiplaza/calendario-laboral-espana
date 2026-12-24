@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{% block titulo %}{% endblock %} · BIPLAZA</title>
+    <style>
+        :root { --marca: #F1AB6C; --barra: #C4702B; --tinta: #1f2937; --suave: #5b6472; --linea: #e5e7eb; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f9fafb; color: var(--tinta); font: 16px/1.5 'Source Sans 3', system-ui, sans-serif; }
+        a { color: #93501a; }
+        h1 { font-size: 1.6rem; margin: 0; }
+        h2 { font-size: 1.1rem; margin: 0 0 1rem; }
+        .tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 12px; padding: 1.25rem; }
+        label { display: flex; flex-direction: column; gap: .3rem; font-size: .85rem; font-weight: 600; min-width: 0; }
+        input, select { font: inherit; font-weight: 400; width: 100%; height: 42px; padding: 0 .7rem; border: 1px solid #c5cad3; border-radius: 8px; background: #fff; color: inherit; }
+        .boton { font: inherit; font-weight: 700; height: 42px; padding: 0 1.2rem; border: 0; border-radius: 8px; background: var(--marca); color: var(--tinta); cursor: pointer; }
+        .secundario { background: #fff; border: 1px solid #c5cad3; font-weight: 600; text-decoration: none; display: inline-flex; align-items: center; }
+        :focus-visible { outline: 3px solid var(--barra); outline-offset: 2px; }
+        {% block estilos %}{% endblock %}
+    </style>
+</head>
+<body>{% block cuerpo %}{% endblock %}</body>
+</html>

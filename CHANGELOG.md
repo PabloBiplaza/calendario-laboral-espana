@@ -6,6 +6,9 @@ El formato está basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1
 
 ## [No publicado]
 
+**Añadido:**
+- Panel privado `/admin` — descargas y calendarios generados por comunidad, municipio y año, con filtro de fechas y exportación a CSV. Se entra con `ADMIN_SECRET`
+
 ### Por Hacer
 - Generalización de lógica de sustituciones
 - Optimización de normalización (O(1) con fuzzy matching)

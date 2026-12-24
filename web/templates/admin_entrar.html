@@ -1,0 +1,21 @@
+{% extends 'admin_base.html' %}
+{% block titulo %}Acceso al panel{% endblock %}
+{% block estilos %}
+main { max-width: 380px; margin: 12vh auto; padding: 0 1rem; }
+form { display: grid; gap: 1rem; }
+img { height: 56px; display: block; margin: 0 auto 1.5rem; }
+.error { margin: 0; color: #a11b1b; font-weight: 600; }
+{% endblock %}
+{% block cuerpo %}
+<main>
+    <img src="/static/images/logo.png" alt="BIPLAZA">
+    <form method="post" class="tarjeta">
+        <h1>Panel de descargas</h1>
+        {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+        <label>Clave de administración
+            <input type="password" name="clave" required autofocus autocomplete="current-password">
+        </label>
+        <button class="boton">Entrar</button>
+    </form>
+</main>
+{% endblock %}
