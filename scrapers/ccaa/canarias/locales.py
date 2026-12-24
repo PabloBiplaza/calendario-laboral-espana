@@ -299,9 +299,13 @@ class CanariasLocalesScraper(BaseScraper):
                     festivos_municipio = []
                     continue
             
-            # Detectar festivo (formato: "DD mes: Descripción" o "DD de mes: Descripción")
+            # Detectar festivo (formato: "DD mes: Descripción" o "DD de mes: Descripción").
+            # El BOC a veces omite los dos puntos (Garachico 2027); en ese caso se
+            # exige mayúscula inicial para no capturar prosa ("7 de agosto de 2026").
             if municipio_actual:
-                match_festivo = re.match(r'(\d+\s+(?:de\s+)?\w+):\s*(.+)', linea)
+                match_festivo = re.match(
+                    r'(\d+\s+(?:de\s+)?\w+)(?::\s*|\s+(?=[A-ZÁÉÍÓÚÑÜ]))(.+)', linea
+                )
                 
                 if match_festivo:
                     fecha_texto = match_festivo.group(1)
